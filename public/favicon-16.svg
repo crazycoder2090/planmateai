@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+  <!-- Blue background -->
+  <rect width="16" height="16" fill="#2563eb" rx="2"/>
+  
+  <!-- Main larger building - simplified for 16x16 -->
+  <path d="M4 14V7L7 4L10 7V14H4Z" fill="none" stroke="#ffffff" strokeWidth="1"/>
+  
+  <!-- Smaller overlapping building -->
+  <path d="M9 14V9L11 7L13 9V14H9Z" fill="none" stroke="#ffffff" strokeWidth="1"/>
+  
+  <!-- Orange accent square - simplified for 16x16 -->
+  <rect x="5" y="8" width="1.5" height="1.5" fill="#f59e0b"/>
+  
+  <!-- Small door detail - simplified -->
+  <rect x="10.5" y="12" width="1" height="2" fill="#ffffff"/>
+</svg>

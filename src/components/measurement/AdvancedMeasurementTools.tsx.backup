@@ -1,0 +1,564 @@
+import React, { useState, useCallback, useRef } from 'react';
+import { RotateCcw, Target, Ruler, Calculator, Grid, Compass } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface ArcMeasurement {
+  id: string;
+  center: Point;
+  radius: number;
+  startAngle: number;
+  endAngle: number;
+  arcLength: number;
+  sweepAngle: number;
+}
+
+export interface CircleCutMeasurement {
+  id: string;
+  center: Point;
+  radius: number;
+  cutHeight: number;
+  area: number;
+  volume: number;
+  circumference: number;
+}
+
+export interface PolygonMeasurement {
+  id: string;
+  points: Point[];
+  area: number;
+  perimeter: number;
+  centroid: Point;
+}
+
+export interface CustomSpecifications {
+  wallHeight: number;
+  bulkheadSize: number;
+  ceilingHeight: number;
+  floorThickness: number;
+  wallThickness: number;
+  doorHeight: number;
+  windowSillHeight: number;
+  paintCoverage: number; // SF per gallon
+  excludeAreas: string[]; // Areas to exclude from calculations
+  materialWaste: number; // Percentage waste factor
+  defaultUnit: 'ft' | 'in' | 'm' | 'cm';
+}
+
+// Arc Tool Implementation
+export class ArcMeasurementTool {
+  private canvas: HTMLCanvasElement;
+  private context: CanvasRenderingContext2D;
+  private isDrawing: boolean = false;
+  private currentArc: Partial<ArcMeasurement> | null = null;
+  private onComplete: (arc: ArcMeasurement) => void;
+
+  constructor(canvas: HTMLCanvasElement, onComplete: (arc: ArcMeasurement) => void) {
+    this.canvas = canvas;
+    this.context = canvas.getContext('2d')!;
+    this.onComplete = onComplete;
+  }
+
+  startDrawing(startPoint: Point) {
+    this.isDrawing = true;
+    this.currentArc = {
+      id: `arc_${Date.now()}`,
+      center: startPoint,
+      radius: 0,
+      startAngle: 0,
+      endAngle: 0
+    };
+  }
+
+  updateDrawing(currentPoint: Point) {
+    if (!this.isDrawing || !this.currentArc || !this.currentArc.center) return;
+
+    const radius = this.calculateDistance(this.currentArc.center, currentPoint);
+    this.currentArc.radius = radius;
+    
+    // Visual feedback
+    this.drawTemporaryArc(this.currentArc.center, radius);
+  }
+
+  finishDrawing(endPoint: Point, sweepAngle: number = Math.PI / 2) {
+    if (!this.currentArc || !this.currentArc.center) return;
+
+    const radius = this.calculateDistance(this.currentArc.center, endPoint);
+    const arcLength = radius * sweepAngle;
+
+    const completedArc: ArcMeasurement = {
+      id: this.currentArc.id!,
+      center: this.currentArc.center,
+      radius,
+      startAngle: 0,
+      endAngle: sweepAngle,
+      arcLength,
+      sweepAngle
+    };
+
+    this.isDrawing = false;
+    this.currentArc = null;
+    this.onComplete(completedArc);
+  }
+
+  private calculateDistance(p1: Point, p2: Point): number {
+    return Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2));
+  }
+
+  private drawTemporaryArc(center: Point, radius: number) {
+    this.context.save();
+    this.context.strokeStyle = '#3b82f6';
+    this.context.lineWidth = 2;
+    this.context.setLineDash([5, 5]);
+    this.context.beginPath();
+    this.context.arc(center.x, center.y, radius, 0, Math.PI / 2);
+    this.context.stroke();
+    this.context.restore();
+  }
+}
+
+// Circle Cut Tool for Vaulted Ceilings
+export class CircleCutTool {
+  static createCircleCut(center: Point, radius: number, cutHeight: number): CircleCutMeasurement {
+    const area = Math.PI * radius * radius;
+    const circumference = 2 * Math.PI * radius;
+    const volume = area * cutHeight;
+
+    return {
+      id: `circlecut_${Date.now()}`,
+      center,
+      radius,
+      cutHeight,
+      area,
+      volume,
+      circumference
+    };
+  }
+
+  static calculateVaultedCeilingMaterials(cut: CircleCutMeasurement): {
+    plasterArea: number;
+    framingLength: number;
+    supportBeams: number;
+  } {
+    return {
+      plasterArea: cut.area + (cut.circumference * cut.cutHeight), // Surface area
+      framingLength: cut.circumference, // Perimeter framing
+      supportBeams: Math.ceil(cut.radius / 4) // Support beams every 4 feet
+    };
+  }
+}
+
+// Advanced Polygon Tool
+export class PolygonMeasurementTool {
+  static calculatePolygonArea(points: Point[]): number {
+    if (points.length < 3) return 0;
+
+    let area = 0;
+    for (let i = 0; i < points.length; i++) {
+      const j = (i + 1) % points.length;
+      area += points[i].x * points[j].y;
+      area -= points[j].x * points[i].y;
+    }
+    return Math.abs(area) / 2;
+  }
+
+  static calculatePolygonPerimeter(points: Point[]): number {
+    if (points.length < 2) return 0;
+
+    let perimeter = 0;
+    for (let i = 0; i < points.length; i++) {
+      const j = (i + 1) % points.length;
+      const dx = points[j].x - points[i].x;
+      const dy = points[j].y - points[i].y;
+      perimeter += Math.sqrt(dx * dx + dy * dy);
+    }
+    return perimeter;
+  }
+
+  static calculateCentroid(points: Point[]): Point {
+    const area = this.calculatePolygonArea(points);
+    let cx = 0, cy = 0;
+
+    for (let i = 0; i < points.length; i++) {
+      const j = (i + 1) % points.length;
+      const factor = points[i].x * points[j].y - points[j].x * points[i].y;
+      cx += (points[i].x + points[j].x) * factor;
+      cy += (points[i].y + points[j].y) * factor;
+    }
+
+    const factor = 1 / (6 * area);
+    return { x: cx * factor, y: cy * factor };
+  }
+}
+
+// Customizable Specifications System
+export class SpecificationEngine {
+  private specs: CustomSpecifications;
+
+  constructor(specs: CustomSpecifications) {
+    this.specs = specs;
+  }
+
+  // Apply specifications to wall measurements
+  applyWallSpecs(length: number, customHeight?: number): {
+    wallArea: number;
+    paintArea: number;
+    drywall: number;
+    framing: number;
+  } {
+    const height = customHeight || this.specs.wallHeight;
+    const wallArea = length * height;
+    const paintArea = wallArea * (1 + this.specs.materialWaste / 100);
+    
+    return {
+      wallArea,
+      paintArea,
+      drywall: wallArea,
+      framing: length // Linear feet of framing
+    };
+  }
+
+  // Apply specifications to room measurements
+  applyRoomSpecs(area: number, perimeter: number): {
+    floorArea: number;
+    ceilingArea: number;
+    wallArea: number;
+    baseboardLength: number;
+    crownMoldingLength: number;
+  } {
+    const wallArea = perimeter * this.specs.wallHeight;
+    const hasBulkhead = this.specs.bulkheadSize > 0;
+    const bulkheadPerimeter = hasBulkhead ? perimeter : 0;
+
+    return {
+      floorArea: area * (1 + this.specs.materialWaste / 100),
+      ceilingArea: area,
+      wallArea,
+      baseboardLength: perimeter,
+      crownMoldingLength: bulkheadPerimeter
+    };
+  }
+
+  // Apply paint specifications with exclusions
+  applyPaintSpecs(totalArea: number, openings: { doors: number; windows: number }): {
+    paintableArea: number;
+    gallonsNeeded: number;
+    excludedArea: number;
+  } {
+    const doorArea = openings.doors * (this.specs.doorHeight * 3); // 3ft wide doors
+    const windowArea = openings.windows * 15; // Average 15 SF windows
+    const excludedArea = doorArea + windowArea;
+    const paintableArea = Math.max(0, totalArea - excludedArea);
+    
+    return {
+      paintableArea,
+      gallonsNeeded: Math.ceil(paintableArea / this.specs.paintCoverage),
+      excludedArea
+    };
+  }
+
+  // Update specifications
+  updateSpecs(updates: Partial<CustomSpecifications>) {
+    this.specs = { ...this.specs, ...updates };
+  }
+
+  getSpecs(): CustomSpecifications {
+    return { ...this.specs };
+  }
+}
+
+// Advanced Measurement Calculator
+export class MeasurementCalculator {
+  static convertUnits(value: number, fromUnit: string, toUnit: string): number {
+    const conversions: { [key: string]: number } = {
+      'ft': 1,
+      'in': 12,
+      'm': 0.3048,
+      'cm': 30.48
+    };
+
+    if (fromUnit === toUnit) return value;
+    
+    // Convert to feet first, then to target unit
+    const inFeet = value / conversions[fromUnit];
+    return inFeet * conversions[toUnit];
+  }
+
+  static calculateWallPerimeter(elements: any[]): number {
+    return elements
+      .filter(e => e.type === 'wall')
+      .reduce((total, wall) => total + (wall.measurements?.length || 0), 0);
+  }
+
+  static calculateTotalArea(elements: any[], type?: string): number {
+    const filtered = type ? elements.filter(e => e.type === type) : elements;
+    return filtered.reduce((total, element) => total + (element.measurements?.area || 0), 0);
+  }
+
+  static calculateMaterialQuantities(elements: any[], specs: CustomSpecifications): {
+    [material: string]: { quantity: number; unit: string; cost?: number };
+  } {
+    const materials: { [key: string]: { quantity: number; unit: string } } = {};
+
+    elements.forEach(element => {
+      switch (element.type) {
+        case 'wall':
+          const wallSpecs = new SpecificationEngine(specs).applyWallSpecs(
+            element.measurements?.length || 0
+          );
+          materials['Drywall'] = {
+            quantity: (materials['Drywall']?.quantity || 0) + wallSpecs.drywall,
+            unit: 'SF'
+          };
+          materials['Framing Lumber'] = {
+            quantity: (materials['Framing Lumber']?.quantity || 0) + wallSpecs.framing,
+            unit: 'LF'
+          };
+          break;
+
+        case 'room':
+          const roomSpecs = new SpecificationEngine(specs).applyRoomSpecs(
+            element.measurements?.area || 0,
+            element.measurements?.perimeter || 0
+          );
+          materials['Flooring'] = {
+            quantity: (materials['Flooring']?.quantity || 0) + roomSpecs.floorArea,
+            unit: 'SF'
+          };
+          materials['Baseboard'] = {
+            quantity: (materials['Baseboard']?.quantity || 0) + roomSpecs.baseboardLength,
+            unit: 'LF'
+          };
+          break;
+
+        case 'circlecut':
+          const vaultedMaterials = CircleCutTool.calculateVaultedCeilingMaterials(element);
+          materials['Plaster'] = {
+            quantity: (materials['Plaster']?.quantity || 0) + vaultedMaterials.plasterArea,
+            unit: 'SF'
+          };
+          materials['Curved Framing'] = {
+            quantity: (materials['Curved Framing']?.quantity || 0) + vaultedMaterials.framingLength,
+            unit: 'LF'
+          };
+          break;
+      }
+    });
+
+    return materials;
+  }
+}
+
+// React Component for Advanced Measurement Tools
+export const AdvancedMeasurementPanel: React.FC<{
+  selectedTool: string;
+  onMeasurementComplete: (measurement: any) => void;
+  specifications: CustomSpecifications;
+  onSpecificationChange: (specs: Partial<CustomSpecifications>) => void;
+}> = ({ selectedTool, onMeasurementComplete, specifications, onSpecificationChange }) => {
+  const [currentMeasurement, setCurrentMeasurement] = useState<any>(null);
+
+  const handleSpecChange = (key: keyof CustomSpecifications, value: any) => {
+    onSpecificationChange({ [key]: value });
+  };
+
+  return (
+    <div className="bg-white rounded-lg shadow-lg p-4 space-y-4 max-w-sm">
+      <h3 className="font-semibold text-lg">Advanced Measurement Tools</h3>
+      
+      {/* Tool-specific controls */}
+      {selectedTool === 'arc' && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 text-blue-600">
+            <RotateCcw className="w-5 h-5" />
+            <span className="font-medium">Arc Measurement Tool</span>
+          </div>
+          <p className="text-sm text-gray-600">
+            Click to set center point, then drag to define radius and sweep angle.
+            Perfect for curved walls and rounded corners.
+          </p>
+          <div className="bg-blue-50 p-3 rounded text-sm">
+            <strong>Instructions:</strong>
+            <ol className="list-decimal list-inside mt-2 space-y-1">
+              <li>Click to place center point</li>
+              <li>Drag to set radius</li>
+              <li>Release to complete arc</li>
+            </ol>
+          </div>
+        </div>
+      )}
+
+      {selectedTool === 'circlecut' && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 text-purple-600">
+            <Target className="w-5 h-5" />
+            <span className="font-medium">Circle Cut Tool</span>
+          </div>
+          <p className="text-sm text-gray-600">
+            Measure circular vaulted ceilings and domed areas.
+            Automatically calculates surface area and material needs.
+          </p>
+          <div className="grid grid-cols-1 gap-3">
+            <div>
+              <label className="block text-sm font-medium mb-1">Cut Height (ft)</label>
+              <input
+                type="number"
+                value={specifications.ceilingHeight}
+                onChange={(e) => handleSpecChange('ceilingHeight', parseFloat(e.target.value))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selectedTool === 'polygon' && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 text-green-600">
+            <Grid className="w-5 h-5" />
+            <span className="font-medium">Polygon Tool</span>
+          </div>
+          <p className="text-sm text-gray-600">
+            Create complex shapes by clicking multiple points.
+            Great for irregular rooms and custom areas.
+          </p>
+        </div>
+      )}
+
+      {selectedTool === 'dimension' && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 text-orange-600">
+            <Ruler className="w-5 h-5" />
+            <span className="font-medium">Dimension Tool</span>
+          </div>
+          <p className="text-sm text-gray-600">
+            Add precise measurements and annotations to your plans.
+          </p>
+        </div>
+      )}
+
+      {/* Custom Specifications */}
+      <div className="border-t pt-4">
+        <h4 className="font-medium mb-3">Custom Specifications</h4>
+        <div className="grid grid-cols-1 gap-3 text-sm">
+          <div>
+            <label className="block font-medium mb-1">Wall Height (ft)</label>
+            <input
+              type="number"
+              value={specifications.wallHeight}
+              onChange={(e) => handleSpecChange('wallHeight', parseFloat(e.target.value))}
+              className="w-full px-2 py-1 border rounded"
+            />
+          </div>
+          <div>
+            <label className="block font-medium mb-1">Bulkhead Size (in)</label>
+            <input
+              type="number"
+              value={specifications.bulkheadSize}
+              onChange={(e) => handleSpecChange('bulkheadSize', parseFloat(e.target.value))}
+              className="w-full px-2 py-1 border rounded"
+            />
+          </div>
+          <div>
+            <label className="block font-medium mb-1">Wall Thickness (in)</label>
+            <input
+              type="number"
+              value={specifications.wallThickness}
+              onChange={(e) => handleSpecChange('wallThickness', parseFloat(e.target.value))}
+              className="w-full px-2 py-1 border rounded"
+            />
+          </div>
+          <div>
+            <label className="block font-medium mb-1">Material Waste (%)</label>
+            <input
+              type="number"
+              value={specifications.materialWaste}
+              onChange={(e) => handleSpecChange('materialWaste', parseFloat(e.target.value))}
+              className="w-full px-2 py-1 border rounded"
+            />
+          </div>
+          <div>
+            <label className="block font-medium mb-1">Paint Coverage (SF/gal)</label>
+            <input
+              type="number"
+              value={specifications.paintCoverage}
+              onChange={(e) => handleSpecChange('paintCoverage', parseFloat(e.target.value))}
+              className="w-full px-2 py-1 border rounded"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Exclude Areas */}
+      <div className="border-t pt-4">
+        <h4 className="font-medium mb-3">Exclude from Calculations</h4>
+        <div className="space-y-2">
+          {['shaft', 'utility', 'closet', 'mechanical', 'electrical'].map(area => (
+            <label key={area} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={specifications.excludeAreas.includes(area)}
+                onChange={(e) => {
+                  const newExcludeAreas = e.target.checked
+                    ? [...specifications.excludeAreas, area]
+                    : specifications.excludeAreas.filter(a => a !== area);
+                  handleSpecChange('excludeAreas', newExcludeAreas);
+                }}
+                className="w-3 h-3"
+              />
+              <span className="capitalize">{area} areas</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Current Measurement Display */}
+      {currentMeasurement && (
+        <div className="border-t pt-4">
+          <h4 className="font-medium mb-2">Current Measurement</h4>
+          <div className="bg-blue-50 p-3 rounded text-sm">
+            <pre className="whitespace-pre-wrap">{JSON.stringify(currentMeasurement, null, 2)}</pre>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Actions */}
+      <div className="border-t pt-4">
+        <div className="grid grid-cols-2 gap-2">
+          <Button 
+            variant="outline" 
+            size="sm"
+            onClick={() => setCurrentMeasurement(null)}
+          >
+            Clear
+          </Button>
+          <Button 
+            size="sm"
+            onClick={() => {
+              if (currentMeasurement) {
+                onMeasurementComplete(currentMeasurement);
+                setCurrentMeasurement(null);
+              }
+            }}
+            disabled={!currentMeasurement}
+          >
+            Apply
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default {
+  ArcMeasurementTool,
+  CircleCutTool,
+  PolygonMeasurementTool,
+  SpecificationEngine,
+  MeasurementCalculator,
+  AdvancedMeasurementPanel
+};

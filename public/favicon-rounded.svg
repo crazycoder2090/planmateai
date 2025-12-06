@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <!-- Rounded square background -->
+  <rect width="32" height="32" fill="#ffffff" rx="8" stroke="#2563eb" strokeWidth="1"/>
+  
+  <!-- Container for logo with padding -->
+  <g transform="translate(4, 4)">
+    <!-- Main larger building scaled down to fit in rounded square -->
+    <path d="M6 20V10L10 6L14 10V20H6Z" fill="none" stroke="#2563eb" strokeWidth="1.5"/>
+    
+    <!-- Smaller overlapping building -->
+    <path d="M12 20V12L15 9L18 12V20H12Z" fill="none" stroke="#2563eb" strokeWidth="1.5"/>
+    
+    <!-- Orange accent square in upper area -->
+    <rect x="7" y="11" width="2.5" height="2.5" fill="#f59e0b"/>
+    
+    <!-- Small door/window detail -->
+    <rect x="14.5" y="17" width="1.5" height="3" fill="#2563eb"/>
+  </g>
+</svg>

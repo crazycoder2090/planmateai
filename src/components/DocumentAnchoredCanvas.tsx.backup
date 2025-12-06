@@ -1,0 +1,495 @@
+// Document-Anchored Drawing Canvas - Professional Implementation
+import React, { useRef, useState, useCallback, useEffect } from 'react';
+import { DrawingTool, DrawingStyle } from './DrawingToolbar';
+
+export interface DrawingElement {
+  id: string;
+  type: DrawingTool;
+  geometry: any;
+  measurements: any;
+  position: { x: number; y: number }; // Document-relative coordinates (0-1 normalized)
+  style: DrawingStyle;
+  label?: string;
+  category?: string;
+  materialType?: string;
+  notes?: string;
+  isSelected?: boolean;
+  isTemporary?: boolean;
+}
+
+interface DocumentAnchoredCanvasProps {
+  activeTool: DrawingTool;
+  style: DrawingStyle;
+  zoom: number;
+  isEnabled: boolean;
+  elements: DrawingElement[];
+  onElementsChange: (elements: DrawingElement[]) => void;
+  onElementSelect: (element: DrawingElement | null) => void;
+  selectedElement: DrawingElement | null;
+  planDimensions: { width: number; height: number };
+  contentRef: React.RefObject<HTMLElement>; // Reference to the PDF iframe or image
+}
+
+export const DocumentAnchoredCanvas: React.FC<DocumentAnchoredCanvasProps> = ({
+  activeTool,
+  style,
+  zoom,
+  isEnabled,
+  elements,
+  onElementsChange,
+  onElementSelect,
+  selectedElement,
+  planDimensions,
+  contentRef
+}) => {
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
+  const [currentPoint, setCurrentPoint] = useState<{ x: number; y: number } | null>(null);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null);
+  const [documentBounds, setDocumentBounds] = useState<DOMRect | null>(null);
+
+  // Update document bounds when content changes
+  useEffect(() => {
+    const updateDocumentBounds = () => {
+      if (contentRef.current) {
+        const bounds = contentRef.current.getBoundingClientRect();
+        setDocumentBounds(bounds);
+      }
+    };
+
+    updateDocumentBounds();
+
+    // Listen for scroll and resize events
+    const handleUpdate = () => {
+      updateDocumentBounds();
+    };
+
+    window.addEventListener('scroll', handleUpdate, true);
+    window.addEventListener('resize', handleUpdate);
+    
+    // For PDF iframes, listen to their scroll events too
+    if (contentRef.current?.tagName === 'IFRAME') {
+      const iframe = contentRef.current as HTMLIFrameElement;
+      try {
+        iframe.contentWindow?.addEventListener('scroll', handleUpdate);
+        iframe.contentWindow?.addEventListener('resize', handleUpdate);
+      } catch (e) {
+        // Cross-origin iframe - use polling instead
+        const pollInterval = setInterval(updateDocumentBounds, 100);
+        return () => {
+          clearInterval(pollInterval);
+          window.removeEventListener('scroll', handleUpdate, true);
+          window.removeEventListener('resize', handleUpdate);
+        };
+      }
+    }
+
+    return () => {
+      window.removeEventListener('scroll', handleUpdate, true);
+      window.removeEventListener('resize', handleUpdate);
+    };
+  }, [contentRef]);
+
+  // Convert screen coordinates to normalized document coordinates (0-1)
+  const screenToDocument = useCallback((screenX: number, screenY: number): { x: number; y: number } => {
+    if (!documentBounds || !contentRef.current) {
+      return { x: 0, y: 0 };
+    }
+
+    // Get the current bounds of the content
+    const currentBounds = contentRef.current.getBoundingClientRect();
+    
+    // Calculate relative position within the content
+    const relativeX = (screenX - currentBounds.left) / currentBounds.width;
+    const relativeY = (screenY - currentBounds.top) / currentBounds.height;
+
+    // Clamp to 0-1 range
+    return {
+      x: Math.max(0, Math.min(1, relativeX)),
+      y: Math.max(0, Math.min(1, relativeY))
+    };
+  }, [documentBounds, contentRef]);
+
+  // Convert normalized document coordinates to current screen coordinates
+  const documentToScreen = useCallback((docX: number, docY: number): { x: number; y: number } => {
+    if (!contentRef.current) {
+      return { x: 0, y: 0 };
+    }
+
+    const currentBounds = contentRef.current.getBoundingClientRect();
+    const canvasBounds = canvasRef.current?.getBoundingClientRect();
+    
+    if (!canvasBounds) {
+      return { x: 0, y: 0 };
+    }
+
+    // Convert document coordinates to screen coordinates
+    const screenX = currentBounds.left + (docX * currentBounds.width) - canvasBounds.left;
+    const screenY = currentBounds.top + (docY * currentBounds.height) - canvasBounds.top;
+
+    return { x: screenX, y: screenY };
+  }, [contentRef]);
+
+  // Generate unique ID for new elements
+  const generateId = () => `manual_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+  // Handle mouse down - start drawing or selection
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    if (!isEnabled) return;
+    
+    e.preventDefault();
+    e.stopPropagation();
+    
+    const docCoords = screenToDocument(e.clientX, e.clientY);
+    
+    if (activeTool === 'select') {
+      // Check if clicking on existing element
+      const clickedElement = elements.find(el => isPointInElement(docCoords, el));
+      
+      if (clickedElement) {
+        onElementSelect(clickedElement);
+        setDragOffset({
+          x: docCoords.x - clickedElement.position.x,
+          y: docCoords.y - clickedElement.position.y
+        });
+        setIsDrawing(true);
+      } else {
+        onElementSelect(null);
+      }
+    } else {
+      // Start drawing new element
+      setStartPoint(docCoords);
+      setCurrentPoint(docCoords);
+      setIsDrawing(true);
+      onElementSelect(null);
+    }
+  }, [activeTool, isEnabled, elements, onElementSelect, screenToDocument]);
+
+  // Handle mouse move - update drawing or drag
+  const handleMouseMove = useCallback((e: React.MouseEvent) => {
+    if (!isEnabled || !isDrawing) return;
+    
+    const docCoords = screenToDocument(e.clientX, e.clientY);
+    
+    if (activeTool === 'select' && selectedElement && dragOffset) {
+      // Drag selected element
+      const newPosition = {
+        x: Math.max(0, Math.min(1, docCoords.x - dragOffset.x)),
+        y: Math.max(0, Math.min(1, docCoords.y - dragOffset.y))
+      };
+      
+      const updatedElements = elements.map(el => 
+        el.id === selectedElement.id 
+          ? { ...el, position: newPosition }
+          : el
+      );
+      onElementsChange(updatedElements);
+    } else if (startPoint) {
+      // Update current drawing
+      setCurrentPoint(docCoords);
+    }
+  }, [activeTool, isEnabled, isDrawing, selectedElement, dragOffset, elements, onElementsChange, startPoint, screenToDocument]);
+
+  // Handle mouse up - finish drawing or dragging
+  const handleMouseUp = useCallback(() => {
+    if (!isEnabled || !isDrawing) return;
+    
+    if (activeTool !== 'select' && startPoint && currentPoint) {
+      // Finish drawing new element
+      const newElement = createElementFromPoints(startPoint, currentPoint, activeTool, style);
+      if (newElement) {
+        onElementsChange([...elements, newElement]);
+      }
+    }
+    
+    setIsDrawing(false);
+    setStartPoint(null);
+    setCurrentPoint(null);
+    setDragOffset(null);
+  }, [activeTool, isEnabled, isDrawing, startPoint, currentPoint, style, elements, onElementsChange]);
+
+  // Create element from drawing points (using normalized coordinates)
+  const createElementFromPoints = (
+    start: { x: number; y: number },
+    end: { x: number; y: number },
+    tool: DrawingTool,
+    elementStyle: DrawingStyle
+  ): DrawingElement | null => {
+    const id = generateId();
+    const width = Math.abs(end.x - start.x);
+    const height = Math.abs(end.y - start.y);
+    
+    // Minimum size check (relative to document)
+    if (width < 0.01 || height < 0.01) return null;
+
+    const position = {
+      x: Math.min(start.x, end.x),
+      y: Math.min(start.y, end.y)
+    };
+
+    // Convert normalized dimensions to real-world measurements
+    // Assuming the document represents a real-world space
+    const realWidth = width * (planDimensions.width || 1000);
+    const realHeight = height * (planDimensions.height || 1000);
+
+    switch (tool) {
+      case 'rectangle':
+      case 'wall':
+      case 'door':
+      case 'window':
+      case 'room':
+        return {
+          id,
+          type: tool,
+          geometry: { type: 'rectangle', x: 0, y: 0, width, height },
+          measurements: { 
+            width: Math.round(realWidth), 
+            height: Math.round(realHeight), 
+            area: Math.round(realWidth * realHeight),
+            unit: 'ft'
+          },
+          position,
+          style: elementStyle,
+          label: `${tool.charAt(0).toUpperCase() + tool.slice(1)} ${realWidth.toFixed(0)}x${realHeight.toFixed(0)}`
+        };
+        
+      case 'line':
+        const length = Math.sqrt(Math.pow(width, 2) + Math.pow(height, 2));
+        const realLength = length * Math.max(planDimensions.width || 1000, planDimensions.height || 1000);
+        return {
+          id,
+          type: tool,
+          geometry: { 
+            type: 'line', 
+            x1: 0, 
+            y1: 0, 
+            x2: end.x - position.x, 
+            y2: end.y - position.y 
+          },
+          measurements: { length: Math.round(realLength), unit: 'ft' },
+          position,
+          style: elementStyle,
+          label: `Line ${realLength.toFixed(0)}ft`
+        };
+        
+      case 'circle':
+        const radius = Math.min(width, height) / 2;
+        const realRadius = radius * Math.max(planDimensions.width || 1000, planDimensions.height || 1000);
+        return {
+          id,
+          type: tool,
+          geometry: { 
+            type: 'circle', 
+            x: width / 2, 
+            y: height / 2, 
+            radius 
+          },
+          measurements: { 
+            radius: Math.round(realRadius), 
+            area: Math.round(Math.PI * realRadius * realRadius),
+            unit: 'ft'
+          },
+          position,
+          style: elementStyle,
+          label: `Circle r=${realRadius.toFixed(0)}ft`
+        };
+        
+      default:
+        return null;
+    }
+  };
+
+  // Check if point is inside element bounds (using normalized coordinates)
+  const isPointInElement = (point: { x: number; y: number }, element: DrawingElement): boolean => {
+    const { geometry, position } = element;
+    
+    switch (geometry.type) {
+      case 'rectangle':
+        return (
+          point.x >= position.x &&
+          point.x <= position.x + geometry.width &&
+          point.y >= position.y &&
+          point.y <= position.y + geometry.height
+        );
+        
+      case 'circle':
+        const dx = point.x - (position.x + geometry.x);
+        const dy = point.y - (position.y + geometry.y);
+        return Math.sqrt(dx * dx + dy * dy) <= geometry.radius;
+        
+      case 'line':
+        // Simplified line hit detection
+        const lineLength = Math.sqrt(Math.pow(geometry.x2 - geometry.x1, 2) + Math.pow(geometry.y2 - geometry.y1, 2));
+        const distance = Math.abs(
+          (geometry.y2 - geometry.y1) * (point.x - position.x - geometry.x1) -
+          (geometry.x2 - geometry.x1) * (point.y - position.y - geometry.y1)
+        ) / lineLength;
+        return distance <= 0.01; // Tolerance in normalized coordinates
+        
+      default:
+        return false;
+    }
+  };
+
+  // Render element as SVG (converting from normalized to screen coordinates)
+  const renderElement = (element: DrawingElement, isTemp = false) => {
+    const { geometry, position, style: elemStyle, isSelected } = element;
+    const screenPos = documentToScreen(position.x, position.y);
+    const opacity = isTemp ? 0.5 : (elemStyle.opacity || 1);
+    
+    if (!contentRef.current) return null;
+    
+    const contentBounds = contentRef.current.getBoundingClientRect();
+    const canvasBounds = canvasRef.current?.getBoundingClientRect();
+    
+    if (!canvasBounds) return null;
+    
+    const scaleX = contentBounds.width;
+    const scaleY = contentBounds.height;
+    
+    const strokeColor = isSelected ? '#ff6b6b' : elemStyle.strokeColor;
+    const strokeWidth = elemStyle.strokeWidth || 2;
+    
+    switch (geometry.type) {
+      case 'rectangle':
+        return (
+          <rect
+            key={element.id}
+            x={screenPos.x}
+            y={screenPos.y}
+            width={geometry.width * scaleX}
+            height={geometry.height * scaleY}
+            fill={elemStyle.fillColor === 'transparent' ? 'none' : elemStyle.fillColor}
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            opacity={opacity}
+            className={isSelected ? 'filter drop-shadow-lg' : ''}
+          />
+        );
+        
+      case 'circle':
+        return (
+          <circle
+            key={element.id}
+            cx={screenPos.x + geometry.x * scaleX}
+            cy={screenPos.y + geometry.y * scaleY}
+            r={geometry.radius * Math.min(scaleX, scaleY)}
+            fill={elemStyle.fillColor === 'transparent' ? 'none' : elemStyle.fillColor}
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            opacity={opacity}
+            className={isSelected ? 'filter drop-shadow-lg' : ''}
+          />
+        );
+        
+      case 'line':
+        return (
+          <line
+            key={element.id}
+            x1={screenPos.x + geometry.x1 * scaleX}
+            y1={screenPos.y + geometry.y1 * scaleY}
+            x2={screenPos.x + geometry.x2 * scaleX}
+            y2={screenPos.y + geometry.y2 * scaleY}
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            opacity={opacity}
+            className={isSelected ? 'filter drop-shadow-lg' : ''}
+          />
+        );
+        
+      default:
+        return null;
+    }
+  };
+
+  // Render temporary element while drawing
+  const renderTempElement = () => {
+    if (!isDrawing || !startPoint || !currentPoint || activeTool === 'select') return null;
+    
+    const tempElement = createElementFromPoints(startPoint, currentPoint, activeTool, style);
+    if (!tempElement) return null;
+    
+    return renderElement({ ...tempElement, isTemporary: true }, true);
+  };
+
+  return (
+    <div
+      ref={canvasRef}
+      className={`absolute inset-0 ${isEnabled ? 'z-10' : 'z-0 pointer-events-none'}`}
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseUp}
+      style={{ cursor: isEnabled ? (activeTool === 'select' ? 'default' : 'crosshair') : 'default' }}
+    >
+      <svg
+        ref={svgRef}
+        width="100%"
+        height="100%"
+        className="absolute inset-0"
+        style={{ pointerEvents: 'none' }}
+      >
+        {/* Render all elements */}
+        {elements.map(element => renderElement(element))}
+        
+        {/* Render temporary element */}
+        {renderTempElement()}
+        
+        {/* Selection handles for selected element */}
+        {selectedElement && selectedElement.geometry && contentRef.current && (
+          <g>
+            {(() => {
+              const screenPos = documentToScreen(selectedElement.position.x, selectedElement.position.y);
+              const contentBounds = contentRef.current!.getBoundingClientRect();
+              const scaleX = contentBounds.width;
+              const scaleY = contentBounds.height;
+              
+              return (
+                <>
+                  {/* Selection outline */}
+                  <rect
+                    x={screenPos.x - 2}
+                    y={screenPos.y - 2}
+                    width={(selectedElement.geometry.width * scaleX) + 4}
+                    height={(selectedElement.geometry.height * scaleY) + 4}
+                    fill="none"
+                    stroke="#ff6b6b"
+                    strokeWidth="2"
+                    strokeDasharray="5,5"
+                  />
+                  
+                  {/* Resize handles */}
+                  {[
+                    { x: 0, y: 0 }, // top-left
+                    { x: 1, y: 0 }, // top-right
+                    { x: 0, y: 1 }, // bottom-left
+                    { x: 1, y: 1 }, // bottom-right
+                  ].map((handle, index) => {
+                    const handleX = screenPos.x + handle.x * (selectedElement.geometry.width * scaleX);
+                    const handleY = screenPos.y + handle.y * (selectedElement.geometry.height * scaleY);
+                    
+                    return (
+                      <rect
+                        key={index}
+                        x={handleX - 4}
+                        y={handleY - 4}
+                        width="8"
+                        height="8"
+                        fill="#ff6b6b"
+                        stroke="#fff"
+                        strokeWidth="1"
+                        className="cursor-nw-resize"
+                      />
+                    );
+                  })}
+                </>
+              );
+            })()}
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+};

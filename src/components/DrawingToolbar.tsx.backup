@@ -1,0 +1,353 @@
+// Drawing Toolbar Component
+import React, { useState } from 'react';
+import { 
+  MousePointer, 
+  Square, 
+  Minus, 
+  Circle, 
+  Type, 
+  Ruler,
+  Home,
+  DoorOpen,
+  RectangleHorizontal,
+  Move,
+  Trash2,
+  RotateCcw,
+  Settings,
+  Save,
+  X
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { 
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+
+export type DrawingTool = 
+  | 'select'
+  | 'rectangle' 
+  | 'line'
+  | 'circle'
+  | 'polygon'
+  | 'text'
+  | 'dimension'
+  | 'wall'
+  | 'door' 
+  | 'window'
+  | 'room';
+
+export interface DrawingStyle {
+  strokeColor: string;
+  fillColor: string;
+  strokeWidth: number;
+  opacity: number;
+  dashArray?: string;
+}
+
+interface DrawingToolbarProps {
+  activeTool: DrawingTool;
+  onToolChange: (tool: DrawingTool) => void;
+  style: DrawingStyle;
+  onStyleChange: (style: Partial<DrawingStyle>) => void;
+  isDrawingMode: boolean;
+  onToggleDrawingMode: () => void;
+  onSaveAll: () => void;
+  onClearAll: () => void;
+  hasUnsavedChanges: boolean;
+  elementCount: number;
+}
+
+export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
+  activeTool,
+  onToolChange,
+  style,
+  onStyleChange,
+  isDrawingMode,
+  onToggleDrawingMode,
+  onSaveAll,
+  onClearAll,
+  hasUnsavedChanges,
+  elementCount
+}) => {
+  const [showStylePanel, setShowStylePanel] = useState(false);
+
+  const tools: Array<{
+    id: DrawingTool;
+    label: string;
+    icon: React.ElementType;
+    category: 'selection' | 'shapes' | 'elements' | 'annotation';
+  }> = [
+    { id: 'select', label: 'Select', icon: MousePointer, category: 'selection' },
+    { id: 'rectangle', label: 'Rectangle', icon: Square, category: 'shapes' },
+    { id: 'line', label: 'Line', icon: Minus, category: 'shapes' },
+    { id: 'circle', label: 'Circle', icon: Circle, category: 'shapes' },
+    { id: 'text', label: 'Text', icon: Type, category: 'annotation' },
+    { id: 'dimension', label: 'Dimension', icon: Ruler, category: 'annotation' },
+    { id: 'wall', label: 'Wall', icon: RectangleHorizontal, category: 'elements' },
+    { id: 'door', label: 'Door', icon: DoorOpen, category: 'elements' },
+    { id: 'window', label: 'Window', icon: Square, category: 'elements' },
+    { id: 'room', label: 'Room', icon: Home, category: 'elements' },
+  ];
+
+  const getToolsByCategory = (category: string) => 
+    tools.filter(tool => tool.category === category);
+
+  const colorPresets = [
+    '#000000', '#FF0000', '#00FF00', '#0000FF', 
+    '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500'
+  ];
+
+  return (
+    <>
+      {/* Main Toolbar */}
+      <div className="bg-white border border-slate-200 rounded-lg shadow-lg p-2 flex flex-wrap items-center gap-2">
+        {/* Drawing Mode Toggle */}
+        <Button
+          variant={isDrawingMode ? "default" : "outline"}
+          size="sm"
+          onClick={onToggleDrawingMode}
+          className={isDrawingMode ? "bg-blue-500 hover:bg-blue-600" : ""}
+        >
+          {isDrawingMode ? (
+            <>
+              <X className="w-4 h-4 mr-1" />
+              Exit Drawing
+            </>
+          ) : (
+            <>
+              <Move className="w-4 h-4 mr-1" />
+              Draw Mode
+            </>
+          )}
+        </Button>
+
+        {isDrawingMode && (
+          <>
+            <div className="w-px h-6 bg-slate-300" />
+
+            {/* Selection Tools */}
+            <div className="flex gap-1">
+              {getToolsByCategory('selection').map(tool => (
+                <Button
+                  key={tool.id}
+                  variant={activeTool === tool.id ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => onToolChange(tool.id)}
+                  title={tool.label}
+                >
+                  <tool.icon className="w-4 h-4" />
+                </Button>
+              ))}
+            </div>
+
+            <div className="w-px h-6 bg-slate-300" />
+
+            {/* Shape Tools */}
+            <div className="flex gap-1">
+              {getToolsByCategory('shapes').map(tool => (
+                <Button
+                  key={tool.id}
+                  variant={activeTool === tool.id ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => onToolChange(tool.id)}
+                  title={tool.label}
+                >
+                  <tool.icon className="w-4 h-4" />
+                </Button>
+              ))}
+            </div>
+
+            <div className="w-px h-6 bg-slate-300" />
+
+            {/* Building Elements */}
+            <div className="flex gap-1">
+              {getToolsByCategory('elements').map(tool => (
+                <Button
+                  key={tool.id}
+                  variant={activeTool === tool.id ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => onToolChange(tool.id)}
+                  title={tool.label}
+                >
+                  <tool.icon className="w-4 h-4" />
+                </Button>
+              ))}
+            </div>
+
+            <div className="w-px h-6 bg-slate-300" />
+
+            {/* Annotation Tools */}
+            <div className="flex gap-1">
+              {getToolsByCategory('annotation').map(tool => (
+                <Button
+                  key={tool.id}
+                  variant={activeTool === tool.id ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => onToolChange(tool.id)}
+                  title={tool.label}
+                >
+                  <tool.icon className="w-4 h-4" />
+                </Button>
+              ))}
+            </div>
+
+            <div className="w-px h-6 bg-slate-300" />
+
+            {/* Style Controls */}
+            <DropdownMenu open={showStylePanel} onOpenChange={setShowStylePanel}>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <Settings className="w-4 h-4 mr-1" />
+                  Style
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-64 p-4">
+                <DropdownMenuLabel>Drawing Style</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                
+                {/* Stroke Color */}
+                <div className="space-y-2 mb-4">
+                  <label className="text-sm font-medium">Stroke Color</label>
+                  <div className="flex gap-1 flex-wrap">
+                    {colorPresets.map(color => (
+                      <button
+                        key={color}
+                        className={`w-6 h-6 rounded border-2 ${
+                          style.strokeColor === color 
+                            ? 'border-slate-400' 
+                            : 'border-slate-200'
+                        }`}
+                        style={{ backgroundColor: color }}
+                        onClick={() => onStyleChange({ strokeColor: color })}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Fill Color */}
+                <div className="space-y-2 mb-4">
+                  <label className="text-sm font-medium">Fill Color</label>
+                  <div className="flex gap-1 flex-wrap">
+                    {['transparent', ...colorPresets].map(color => (
+                      <button
+                        key={color}
+                        className={`w-6 h-6 rounded border-2 ${
+                          style.fillColor === color 
+                            ? 'border-slate-400' 
+                            : 'border-slate-200'
+                        }`}
+                        style={{ 
+                          backgroundColor: color === 'transparent' ? '#fff' : color,
+                          backgroundImage: color === 'transparent' 
+                            ? 'linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%)'
+                            : 'none',
+                          backgroundSize: color === 'transparent' ? '8px 8px' : 'auto',
+                          backgroundPosition: color === 'transparent' ? '0 0, 0 4px, 4px -4px, -4px 0px' : 'auto'
+                        }}
+                        onClick={() => onStyleChange({ fillColor: color })}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Stroke Width */}
+                <div className="space-y-2 mb-4">
+                  <label className="text-sm font-medium">
+                    Stroke Width: {style.strokeWidth}px
+                  </label>
+                  <input
+                    type="range"
+                    min="1"
+                    max="10"
+                    value={style.strokeWidth}
+                    onChange={(e) => onStyleChange({ strokeWidth: parseInt(e.target.value) })}
+                    className="w-full"
+                  />
+                </div>
+
+                {/* Opacity */}
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">
+                    Opacity: {Math.round(style.opacity * 100)}%
+                  </label>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.1"
+                    value={style.opacity}
+                    onChange={(e) => onStyleChange({ opacity: parseFloat(e.target.value) })}
+                    className="w-full"
+                  />
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <div className="w-px h-6 bg-slate-300" />
+
+            {/* Action Buttons */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onSaveAll}
+              disabled={!hasUnsavedChanges}
+              className="text-green-600 hover:text-green-700"
+            >
+              <Save className="w-4 h-4 mr-1" />
+              Save All
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onClearAll}
+              disabled={elementCount === 0}
+              className="text-red-600 hover:text-red-700"
+            >
+              <Trash2 className="w-4 h-4 mr-1" />
+              Clear
+            </Button>
+          </>
+        )}
+
+        {/* Status Indicators */}
+        <div className="ml-auto flex items-center gap-2">
+          {elementCount > 0 && (
+            <Badge variant="secondary">
+              {elementCount} element{elementCount !== 1 ? 's' : ''}
+            </Badge>
+          )}
+          
+          {hasUnsavedChanges && (
+            <Badge variant="destructive">
+              Unsaved
+            </Badge>
+          )}
+          
+          {isDrawingMode && (
+            <Badge variant="default">
+              Drawing Mode
+            </Badge>
+          )}
+        </div>
+      </div>
+
+      {/* Active Tool Indicator */}
+      {isDrawingMode && activeTool !== 'select' && (
+        <div className="mt-2 text-sm text-slate-600 bg-blue-50 border border-blue-200 rounded px-3 py-2">
+          <strong>Active Tool:</strong> {tools.find(t => t.id === activeTool)?.label}
+          {activeTool === 'rectangle' && ' - Click and drag to draw rectangles'}
+          {activeTool === 'line' && ' - Click and drag to draw lines'}
+          {activeTool === 'circle' && ' - Click and drag to draw circles'}
+          {activeTool === 'text' && ' - Click to place text annotations'}
+          {activeTool === 'wall' && ' - Draw walls with measurements'}
+        </div>
+      )}
+    </>
+  );
+};

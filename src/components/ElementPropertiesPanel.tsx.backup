@@ -1,0 +1,498 @@
+// Element Properties Panel
+import React, { useState, useEffect } from 'react';
+import { 
+  Settings, 
+  Ruler, 
+  Tag, 
+  Type, 
+  Palette, 
+  Trash2, 
+  Copy,
+  Save,
+  X
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { 
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DrawingElement } from './InteractiveDrawingCanvas';
+
+interface ElementPropertiesPanelProps {
+  element: DrawingElement | null;
+  onElementUpdate: (element: DrawingElement) => void;
+  onElementDelete: (elementId: string) => void;
+  onElementDuplicate: (element: DrawingElement) => void;
+  onClose: () => void;
+  isVisible: boolean;
+}
+
+export const ElementPropertiesPanel: React.FC<ElementPropertiesPanelProps> = ({
+  element,
+  onElementUpdate,
+  onElementDelete,
+  onElementDuplicate,
+  onClose,
+  isVisible
+}) => {
+  const [formData, setFormData] = useState<Partial<DrawingElement>>({});
+  const [hasChanges, setHasChanges] = useState(false);
+
+  // Update form when element changes
+  useEffect(() => {
+    if (element) {
+      setFormData({ ...element });
+      setHasChanges(false);
+    }
+  }, [element]);
+
+  // Handle form field changes
+  const handleFieldChange = (field: string, value: any) => {
+    setFormData(prev => ({
+      ...prev,
+      [field]: value
+    }));
+    setHasChanges(true);
+  };
+
+  // Handle nested object changes (measurements, style, etc.)
+  const handleNestedChange = (parent: string, field: string, value: any) => {
+    setFormData(prev => ({
+      ...prev,
+      [parent]: {
+        ...(prev[parent] as any),
+        [field]: value
+      }
+    }));
+    setHasChanges(true);
+  };
+
+  // Save changes
+  const handleSave = () => {
+    if (element && hasChanges) {
+      onElementUpdate(formData as DrawingElement);
+      setHasChanges(false);
+    }
+  };
+
+  // Reset changes
+  const handleReset = () => {
+    if (element) {
+      setFormData({ ...element });
+      setHasChanges(false);
+    }
+  };
+
+  if (!isVisible || !element) return null;
+
+  const elementTypes = [
+    { value: 'wall', label: 'Wall' },
+    { value: 'door', label: 'Door' },
+    { value: 'window', label: 'Window' },
+    { value: 'room', label: 'Room' },
+    { value: 'rectangle', label: 'Rectangle' },
+    { value: 'line', label: 'Line' },
+    { value: 'circle', label: 'Circle' },
+    { value: 'text', label: 'Text' },
+    { value: 'dimension', label: 'Dimension' },
+    { value: 'annotation', label: 'Annotation' }
+  ];
+
+  const categories = [
+    'Structure', 'Doors & Windows', 'Mechanical', 'Electrical', 
+    'Plumbing', 'Finishes', 'Furniture', 'Equipment', 'Other'
+  ];
+
+  const materialTypes = [
+    'Wood', 'Steel', 'Concrete', 'Masonry', 'Glass', 'Aluminum', 
+    'Plastic', 'Composite', 'Gypsum', 'Tile', 'Carpet', 'Other'
+  ];
+
+  return (
+    <div className="fixed right-4 top-20 bottom-4 w-80 bg-white border border-slate-200 rounded-lg shadow-lg z-50 flex flex-col">
+      {/* Header */}
+      <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Settings className="w-5 h-5 text-slate-600" />
+          <h3 className="font-semibold text-slate-800">Element Properties</h3>
+        </div>
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          <X className="w-4 h-4" />
+        </Button>
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 overflow-y-auto p-4">
+        <Tabs defaultValue="general" className="w-full">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="general">General</TabsTrigger>
+            <TabsTrigger value="measurements">Size</TabsTrigger>
+            <TabsTrigger value="style">Style</TabsTrigger>
+          </TabsList>
+
+          {/* General Properties */}
+          <TabsContent value="general" className="space-y-4 mt-4">
+            <div className="space-y-2">
+              <Label>Element Type</Label>
+              <Select
+                value={formData.type}
+                onValueChange={(value) => handleFieldChange('type', value)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {elementTypes.map(type => (
+                    <SelectItem key={type.value} value={type.value}>
+                      {type.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Label</Label>
+              <Input
+                value={formData.label || ''}
+                onChange={(e) => handleFieldChange('label', e.target.value)}
+                placeholder="Enter element label"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Category</Label>
+              <Select
+                value={formData.category || ''}
+                onValueChange={(value) => handleFieldChange('category', value)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map(category => (
+                    <SelectItem key={category} value={category}>
+                      {category}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Material Type</Label>
+              <Select
+                value={formData.materialType || ''}
+                onValueChange={(value) => handleFieldChange('materialType', value)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select material" />
+                </SelectTrigger>
+                <SelectContent>
+                  {materialTypes.map(material => (
+                    <SelectItem key={material} value={material}>
+                      {material}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Notes</Label>
+              <Textarea
+                value={formData.notes || ''}
+                onChange={(e) => handleFieldChange('notes', e.target.value)}
+                placeholder="Additional notes or specifications"
+                rows={3}
+              />
+            </div>
+
+            {/* Position Information */}
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Position</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-xs">X</Label>
+                    <Input
+                      type="number"
+                      value={Math.round(formData.position?.x || 0)}
+                      onChange={(e) => handleNestedChange('position', 'x', parseInt(e.target.value))}
+                      className="h-8"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Y</Label>
+                    <Input
+                      type="number"
+                      value={Math.round(formData.position?.y || 0)}
+                      onChange={(e) => handleNestedChange('position', 'y', parseInt(e.target.value))}
+                      className="h-8"
+                    />
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Measurements */}
+          <TabsContent value="measurements" className="space-y-4 mt-4">
+            <div className="flex items-center gap-2 mb-4">
+              <Ruler className="w-4 h-4 text-slate-600" />
+              <span className="text-sm font-medium">Dimensions</span>
+            </div>
+
+            {formData.geometry?.type === 'rectangle' && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-sm">Width</Label>
+                    <Input
+                      type="number"
+                      value={formData.measurements?.width || 0}
+                      onChange={(e) => {
+                        const width = parseFloat(e.target.value);
+                        handleNestedChange('measurements', 'width', width);
+                        handleNestedChange('geometry', 'width', width);
+                        if (formData.measurements?.height) {
+                          handleNestedChange('measurements', 'area', width * formData.measurements.height);
+                        }
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-sm">Height</Label>
+                    <Input
+                      type="number"
+                      value={formData.measurements?.height || 0}
+                      onChange={(e) => {
+                        const height = parseFloat(e.target.value);
+                        handleNestedChange('measurements', 'height', height);
+                        handleNestedChange('geometry', 'height', height);
+                        if (formData.measurements?.width) {
+                          handleNestedChange('measurements', 'area', formData.measurements.width * height);
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+                
+                <div>
+                  <Label className="text-sm">Area (calculated)</Label>
+                  <Input
+                    type="number"
+                    value={Math.round(formData.measurements?.area || 0)}
+                    readOnly
+                    className="bg-slate-50"
+                  />
+                </div>
+              </div>
+            )}
+
+            {formData.geometry?.type === 'circle' && (
+              <div className="space-y-3">
+                <div>
+                  <Label className="text-sm">Radius</Label>
+                  <Input
+                    type="number"
+                    value={formData.measurements?.radius || 0}
+                    onChange={(e) => {
+                      const radius = parseFloat(e.target.value);
+                      handleNestedChange('measurements', 'radius', radius);
+                      handleNestedChange('geometry', 'radius', radius);
+                      handleNestedChange('measurements', 'area', Math.PI * radius * radius);
+                    }}
+                  />
+                </div>
+                
+                <div>
+                  <Label className="text-sm">Area (calculated)</Label>
+                  <Input
+                    type="number"
+                    value={Math.round(formData.measurements?.area || 0)}
+                    readOnly
+                    className="bg-slate-50"
+                  />
+                </div>
+              </div>
+            )}
+
+            {formData.geometry?.type === 'line' && (
+              <div>
+                <Label className="text-sm">Length</Label>
+                <Input
+                  type="number"
+                  value={formData.measurements?.length || 0}
+                  onChange={(e) => handleNestedChange('measurements', 'length', parseFloat(e.target.value))}
+                />
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label className="text-sm">Unit</Label>
+              <Select
+                value={formData.measurements?.unit || 'ft'}
+                onValueChange={(value) => handleNestedChange('measurements', 'unit', value)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ft">Feet (ft)</SelectItem>
+                  <SelectItem value="in">Inches (in)</SelectItem>
+                  <SelectItem value="m">Meters (m)</SelectItem>
+                  <SelectItem value="cm">Centimeters (cm)</SelectItem>
+                  <SelectItem value="sf">Square Feet (sf)</SelectItem>
+                  <SelectItem value="sm">Square Meters (sm)</SelectItem>
+                  <SelectItem value="each">Each</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </TabsContent>
+
+          {/* Style Properties */}
+          <TabsContent value="style" className="space-y-4 mt-4">
+            <div className="flex items-center gap-2 mb-4">
+              <Palette className="w-4 h-4 text-slate-600" />
+              <span className="text-sm font-medium">Appearance</span>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <Label className="text-sm">Stroke Color</Label>
+                <div className="flex gap-2 mt-1">
+                  <Input
+                    type="color"
+                    value={formData.style?.strokeColor || '#000000'}
+                    onChange={(e) => handleNestedChange('style', 'strokeColor', e.target.value)}
+                    className="w-12 h-8 p-1"
+                  />
+                  <Input
+                    type="text"
+                    value={formData.style?.strokeColor || '#000000'}
+                    onChange={(e) => handleNestedChange('style', 'strokeColor', e.target.value)}
+                    className="flex-1"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label className="text-sm">Fill Color</Label>
+                <div className="flex gap-2 mt-1">
+                  <Input
+                    type="color"
+                    value={formData.style?.fillColor === 'transparent' ? '#ffffff' : (formData.style?.fillColor || '#ffffff')}
+                    onChange={(e) => handleNestedChange('style', 'fillColor', e.target.value)}
+                    className="w-12 h-8 p-1"
+                  />
+                  <Select
+                    value={formData.style?.fillColor || '#ffffff'}
+                    onValueChange={(value) => handleNestedChange('style', 'fillColor', value)}
+                  >
+                    <SelectTrigger className="flex-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="transparent">Transparent</SelectItem>
+                      <SelectItem value="#ffffff">White</SelectItem>
+                      <SelectItem value="#f8f9fa">Light Gray</SelectItem>
+                      <SelectItem value="#e9ecef">Gray</SelectItem>
+                      <SelectItem value="#dee2e6">Dark Gray</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div>
+                <Label className="text-sm">
+                  Stroke Width: {formData.style?.strokeWidth || 2}px
+                </Label>
+                <input
+                  type="range"
+                  min="1"
+                  max="10"
+                  value={formData.style?.strokeWidth || 2}
+                  onChange={(e) => handleNestedChange('style', 'strokeWidth', parseInt(e.target.value))}
+                  className="w-full mt-1"
+                />
+              </div>
+
+              <div>
+                <Label className="text-sm">
+                  Opacity: {Math.round((formData.style?.opacity || 1) * 100)}%
+                </Label>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.1"
+                  value={formData.style?.opacity || 1}
+                  onChange={(e) => handleNestedChange('style', 'opacity', parseFloat(e.target.value))}
+                  className="w-full mt-1"
+                />
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Actions */}
+      <div className="p-4 border-t border-slate-200 space-y-2">
+        {/* Save/Reset */}
+        <div className="flex gap-2">
+          <Button
+            onClick={handleSave}
+            disabled={!hasChanges}
+            className="flex-1"
+            size="sm"
+          >
+            <Save className="w-4 h-4 mr-1" />
+            Save
+          </Button>
+          <Button
+            onClick={handleReset}
+            disabled={!hasChanges}
+            variant="outline"
+            size="sm"
+          >
+            Reset
+          </Button>
+        </div>
+
+        {/* Duplicate/Delete */}
+        <div className="flex gap-2">
+          <Button
+            onClick={() => onElementDuplicate(element)}
+            variant="outline"
+            className="flex-1"
+            size="sm"
+          >
+            <Copy className="w-4 h-4 mr-1" />
+            Duplicate
+          </Button>
+          <Button
+            onClick={() => {
+              onElementDelete(element.id);
+              onClose();
+            }}
+            variant="destructive"
+            size="sm"
+          >
+            <Trash2 className="w-4 h-4" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+};
